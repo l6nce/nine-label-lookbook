@@ -16,6 +16,8 @@ const buttonVariants = cva(
         secondary: "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        archiveTab: "meta rounded-full border border-border bg-background text-muted-foreground hover:bg-secondary data-[active=true]:bg-foreground data-[active=true]:text-background data-[active=true]:border-foreground",
+        archiveCard: "!block !h-auto w-full whitespace-normal rounded-none border-b border-r border-border bg-background text-left text-foreground font-normal hover:bg-secondary/30",
       },
       size: {
         default: "h-9 px-4 py-2",
