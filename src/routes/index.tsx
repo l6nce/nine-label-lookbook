@@ -2,7 +2,8 @@ import { createFileRoute } from '@tanstack/react-router';
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowUpRight, BookmarkCheck, Copy, Plus, Search } from 'lucide-react';
+import { ArrowUpRight, BookmarkCheck, ChevronDown, Copy, Plus, Search, X } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,10 +33,12 @@ function Archive() {
   const queryClient = useQueryClient();
   const toggleFn = useServerFn(setSaved), submitFn = useServerFn(submitPiece);
   const [filter, setFilter] = useState<'All Archives'|Section>('All Archives');
-  const [search, setSearch] = useState(''); const [selected, setSelected] = useState<Piece|null>(null);
+  const [search, setSearch] = useState(''); const [brand, setBrand] = useState<string|null>(null); const [selected, setSelected] = useState<Piece|null>(null);
   const [lookbook, setLookbook] = useState(false); const [submitting, setSubmitting] = useState(false);
   const all = useMemo(() => [...pieces, ...data.custom], [data.custom]);
-  const visible = filterPieces(all, filter, search); const saved = all.filter(p => data.saved.includes(p.id));
+  const visible = filterPieces(all, filter, search).filter(p => !brand || p.id===brand); const brandName = pieces.find(p=>p.id===brand)?.brand;
+  function chooseBrand(p: Piece) { setFilter('All Archives'); setSearch(''); setBrand(p.id); }
+  function clearBrand() { setBrand(null); setFilter('All Archives'); setSearch(''); } const saved = all.filter(p => data.saved.includes(p.id));
   const toggle = useMutation({ mutationFn: (v:{id:string; saved:boolean}) => toggleFn({ data:v }), onSuccess: (_r,v) => { queryClient.invalidateQueries({queryKey:collectionQuery.queryKey}); toast(v.saved ? 'Saved to lookbook' : 'Removed from lookbook'); }, onError: e => toast.error(e.message) });
   const create = useMutation({ mutationFn: (v: ReturnType<typeof submissionSchema.parse>) => submitFn({data:v}), onSuccess: () => { queryClient.invalidateQueries({queryKey:collectionQuery.queryKey}); setSubmitting(false); toast('Piece added to the archive'); }, onError: e => toast.error(e.message) });
   const isSaved = (p:Piece) => data.saved.includes(p.id);
@@ -46,6 +49,7 @@ function Archive() {
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-3 px-4 py-3 md:px-8">
       <a href="/" className="meta mr-auto text-xs font-bold text-foreground">ARCHIVE // 01</a>
       <label className="relative order-3 w-full md:order-none md:w-80"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search the archive" className="pl-9 meta"/></label>
+      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="meta order-4 md:order-none"><span>Brands Index</span><ChevronDown/></Button></DropdownMenuTrigger><DropdownMenuContent align="start" className="w-72 rounded-none border-border bg-background p-0 shadow-none">{sections.map((section,i)=><DropdownMenuGroup key={section}>{i>0 && <DropdownMenuSeparator className="m-0"/>}<DropdownMenuLabel className="meta px-4 pb-1 pt-3 text-muted-foreground">{section}</DropdownMenuLabel>{pieces.filter(p=>p.section===section).map(p=><DropdownMenuItem key={p.id} onSelect={()=>chooseBrand(p)} className="rounded-none px-4 py-2 font-display text-xl">{p.brand}</DropdownMenuItem>)}</DropdownMenuGroup>)}</DropdownMenuContent></DropdownMenu>
       <Button variant="ghost" className="meta" onClick={()=>setLookbook(true)}><BookmarkCheck/>Saved Lookbook <span className="border px-1.5">{saved.length}</span></Button>
       <Button className="meta" onClick={()=>setSubmitting(true)}><Plus/>Submit Piece</Button>
     </div></header>
@@ -54,7 +58,8 @@ function Archive() {
       <h1 className="font-display text-6xl leading-[.9] md:col-span-7 md:text-[8rem]">The clothing <em>archive</em>.</h1>
       <p className="max-w-xs self-end text-sm leading-6 text-muted-foreground md:col-span-2">Four chapters of dressing loud, loose, and with intent.</p>
     </section>
-    <nav aria-label="Archive sections" className="mx-auto max-w-[1500px] overflow-x-auto border-y px-4 py-4 md:px-8"><div className="flex min-w-max gap-2">{(['All Archives',...sections] as const).map(s=><Button variant="archiveTab" key={s} onClick={()=>setFilter(s)} data-active={filter===s} aria-pressed={filter===s}>{s}</Button>)}</div></nav>
+    <nav aria-label="Archive sections" className="mx-auto max-w-[1500px] overflow-x-auto border-y px-4 py-4 md:px-8"><div className="flex min-w-max gap-2">{(['All Archives',...sections] as const).map(s=><Button variant="archiveTab" key={s} onClick={()=>{setFilter(s);setBrand(null);}} data-active={filter===s} aria-pressed={filter===s}>{s}</Button>)}</div></nav>
+    {brandName && <div className="mx-auto flex max-w-[1500px] items-center gap-3 border-x border-b px-4 py-3 md:px-8"><span className="meta border border-foreground px-3 py-1.5">Brand: {brandName}</span><Button variant="ghost" size="sm" className="meta" onClick={clearBrand}><X/>Clear / Show All</Button></div>}
     {filter!=='All Archives' && <section className="mx-auto grid max-w-[1500px] gap-6 border-x border-b px-4 py-8 animate-in fade-in md:grid-cols-[1fr_2fr_1fr] md:px-8"><h2 className="font-display text-5xl">{filter}</h2><p className="text-sm leading-6 text-muted-foreground">{spotlights[filter].overview}</p><p className="meta self-end text-foreground">{spotlights[filter].brands}</p></section>}
     <section className="mx-auto grid max-w-[1500px] border-l sm:grid-cols-2 lg:grid-cols-3">{visible.map((p,i)=><Button variant="archiveCard" key={p.id} onClick={()=>setSelected(p)} className="group p-4 md:p-6"><div className="mb-4 flex justify-between meta text-muted-foreground"><span>{String(i+1).padStart(2,'0')}</span><span>{p.section}</span></div><div className="aspect-[4/5] overflow-hidden bg-muted">{p.image ? <img src={p.image} alt={`${p.brand} archive`} className="archive-image size-full object-cover group-hover:scale-[1.035] group-hover:grayscale-0"/> : <div className="grid size-full place-items-center font-display text-5xl">{p.brand}</div>}</div><div className="mt-5 flex items-start justify-between"><div><h3 className="font-display text-4xl">{p.brand}</h3><p className="meta mt-2 text-muted-foreground">{p.era}</p></div><ArrowUpRight className="transition-transform group-hover:-translate-y-1 group-hover:translate-x-1"/></div></Button>)}
       {!visible.length && <p className="col-span-full border-b border-r p-16 text-center meta text-muted-foreground">No archived pieces match.</p>}</section>
