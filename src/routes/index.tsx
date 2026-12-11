@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowUpRight, BookmarkCheck, ChevronDown, Copy, Plus, Search, X } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
@@ -14,7 +14,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { filterPieces, lookbookSummary, pieces, sections, spotlights, submissionSchema, type Piece, type Section } from '@/lib/archive';
 import { readCollection, setSaved, submitPiece } from '@/lib/archive.functions';
 
-const collectionQuery = queryOptions({ queryKey: ['archive-collection'], queryFn: () => readCollection() });
+const GUEST_KEY='archive-guest-key';
+function readGuestKey() { let k=localStorage.getItem(GUEST_KEY); if(!k||!/^[0-9a-f-]{36}$/i.test(k)){ k=crypto.randomUUID(); localStorage.setItem(GUEST_KEY,k); } return k; }
+const collectionQuery = (guest:string) => queryOptions({ queryKey: ['archive-collection', guest], queryFn: () => readCollection({ data:{ guest } }) });
+const emptyCollection = { custom: [] as Piece[], saved: [] as string[] };
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [
     { title: 'ARCHIVE // 01 — Streetwear & Fashion Archive' },
@@ -23,13 +26,14 @@ export const Route = createFileRoute('/')({
     { property: 'og:description', content: 'An editorial library of 2000s hip-hop, older brother core, modern streetwear, and surfwear.' },
     { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' },
   ] }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(collectionQuery),
   component: Archive,
 });
 const swatchClass: Record<string,string> = { ink:'bg-swatch-ink', alabaster:'bg-swatch-alabaster', stone:'bg-swatch-stone', red:'bg-swatch-red', denim:'bg-swatch-denim', olive:'bg-swatch-olive', pink:'bg-swatch-pink' };
 
 function Archive() {
-  const { data } = useSuspenseQuery(collectionQuery);
+  const [guest, setGuest] = useState<string|null>(null);
+  useEffect(() => { setGuest(readGuestKey()); }, []);
+  const { data = emptyCollection } = useQuery({ ...collectionQuery(guest ?? ''), enabled: !!guest });
   const queryClient = useQueryClient();
   const toggleFn = useServerFn(setSaved), submitFn = useServerFn(submitPiece);
   const [filter, setFilter] = useState<'All Archives'|Section>('All Archives');
@@ -39,8 +43,8 @@ function Archive() {
   const visible = filterPieces(all, filter, search).filter(p => !brand || p.id===brand); const brandName = pieces.find(p=>p.id===brand)?.brand;
   function chooseBrand(p: Piece) { setFilter('All Archives'); setSearch(''); setBrand(p.id); }
   function clearBrand() { setBrand(null); setFilter('All Archives'); setSearch(''); } const saved = all.filter(p => data.saved.includes(p.id));
-  const toggle = useMutation({ mutationFn: (v:{id:string; saved:boolean}) => toggleFn({ data:v }), onSuccess: (_r,v) => { queryClient.invalidateQueries({queryKey:collectionQuery.queryKey}); toast(v.saved ? 'Saved to lookbook' : 'Removed from lookbook'); }, onError: e => toast.error(e.message) });
-  const create = useMutation({ mutationFn: (v: ReturnType<typeof submissionSchema.parse>) => submitFn({data:v}), onSuccess: () => { queryClient.invalidateQueries({queryKey:collectionQuery.queryKey}); setSubmitting(false); toast('Piece added to the archive'); }, onError: e => toast.error(e.message) });
+  const toggle = useMutation({ mutationFn: (v:{id:string; saved:boolean}) => toggleFn({ data:{ ...v, guest: guest! } }), onSuccess: (_r,v) => { queryClient.invalidateQueries({queryKey:['archive-collection']}); toast(v.saved ? 'Saved to lookbook' : 'Removed from lookbook'); }, onError: e => toast.error(e.message) });
+  const create = useMutation({ mutationFn: (v: ReturnType<typeof submissionSchema.parse>) => submitFn({data:{ ...v, guest: guest! }}), onSuccess: () => { queryClient.invalidateQueries({queryKey:['archive-collection']}); setSubmitting(false); toast('Piece added to the archive'); }, onError: e => toast.error(e.message) });
   const isSaved = (p:Piece) => data.saved.includes(p.id);
   async function copySummary() { await navigator.clipboard.writeText(lookbookSummary(saved)); toast('Lookbook summary copied'); }
   function submit(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const r=submissionSchema.safeParse(Object.fromEntries(new FormData(e.currentTarget))); if(!r.success) { toast.error(r.error.issues[0]?.message ?? 'Check the form'); return; } create.mutate(r.data); }

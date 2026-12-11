@@ -2,9 +2,10 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { pieces, submissionSchema, type Piece, type Section } from './archive';
 
-export const readCollection=createServerFn({method:'GET'}).handler(async () => {
- const {guestIdentity}=await import('./archive-guest.server');
- const guest=guestIdentity();
+const guestKey=z.string().uuid();
+// The guest key is a random browser-held bearer token; every query below is scoped to it.
+export const readCollection=createServerFn({method:'POST'}).inputValidator(z.object({guest:guestKey})).handler(async ({data}) => {
+ const guest=data.guest;
  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
  const [custom,saved]=await Promise.all([
   supabaseAdmin.from('custom_pieces').select('id,brand,section,era,signature,fit,image_url,colors').eq('guest_id',guest).order('created_at',{ascending:true}).limit(100),
@@ -14,8 +15,8 @@ export const readCollection=createServerFn({method:'GET'}).handler(async () => {
  const customPieces:Piece[]=(custom.data??[]).map(p=>({id:p.id,brand:p.brand,section:p.section as Section,era:p.era,signature:p.signature,fit:p.fit,image:p.image_url,colors:p.colors,custom:true}));
  return {custom:customPieces,saved:(saved.data??[]).map(p=>p.piece_id)};
 });
-export const setSaved=createServerFn({method:'POST'}).inputValidator(z.object({id:z.string().max(80),saved:z.boolean()})).handler(async({data})=>{
- const {guestIdentity}=await import('./archive-guest.server'); const guest=guestIdentity();
+export const setSaved=createServerFn({method:'POST'}).inputValidator(z.object({guest:guestKey,id:z.string().max(80),saved:z.boolean()})).handler(async({data})=>{
+ const guest=data.guest;
  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
  if (!pieces.some(p=>p.id===data.id)) {
   const {data:owned}=await supabaseAdmin.from('custom_pieces').select('id').eq('guest_id',guest).eq('id',data.id).maybeSingle();
@@ -25,8 +26,8 @@ export const setSaved=createServerFn({method:'POST'}).inputValidator(z.object({i
  if(result.error) throw new Error('This piece could not be saved. Please try again.');
  return {ok:true};
 });
-export const submitPiece=createServerFn({method:'POST'}).inputValidator(submissionSchema).handler(async({data})=>{
- const {guestIdentity}=await import('./archive-guest.server'); const guest=guestIdentity();
+export const submitPiece=createServerFn({method:'POST'}).inputValidator(submissionSchema.extend({guest:guestKey})).handler(async({data})=>{
+ const guest=data.guest;
  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
  const {count,error:countError}=await supabaseAdmin.from('custom_pieces').select('id',{count:'exact',head:true}).eq('guest_id',guest);
  if(countError || (count??0)>=100) throw new Error('Your collection is full or unavailable. Please try again later.');

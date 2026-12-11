@@ -31,5 +31,5 @@ use the editor.
 
 ## Archive architecture
 - Keep the initial archive and category definitions in a shared browser-safe module so filters, forms, and server validation use the same scope.
-- Store private guest collections in Cloud, with a server-generated random HttpOnly cookie as a bearer identity; server functions must scope every read/write by that identity before loading the privileged client. Direct database access stays locked by RLS.
+- Store private guest collections in Cloud, with a random browser-held (localStorage) key sent as server-fn input as a bearer identity, because the preview iframe drops cookies; server functions must scope every read/write by that identity before loading the privileged client. Direct database access stays locked by RLS.
 - Keep media in CDN asset pointers and all visual roles in the global design system, so uploaded images and editorial styling remain consistent.
